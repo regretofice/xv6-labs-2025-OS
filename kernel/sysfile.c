@@ -463,7 +463,10 @@ uint64 sys_sigreturn(void) {
   // 回复原本的状态
 
   struct proc* p = myproc();
+
+  acquire(&p->lock);
   memmove(p->trapframe, p->trapframe_copy, sizeof(struct trapframe));
   p->handler_using = 0;
+  release(&p->lock);
   return p->trapframe->a0;
 }
