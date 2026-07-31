@@ -11,16 +11,14 @@
 #ifdef LAB_LOCK
 #define NLOCK 500
 
-static struct spinlock *locks[NLOCK];
+static struct spinlock* locks[NLOCK];
 struct spinlock lock_locks;
 
-void
-freelock(struct spinlock *lk)
-{
+void freelock(struct spinlock* lk) {
   acquire(&lock_locks);
   int i;
   for (i = 0; i < NLOCK; i++) {
-    if(locks[i] == lk) {
+    if (locks[i] == lk) {
       locks[i] = 0;
       break;
     }
@@ -28,12 +26,11 @@ freelock(struct spinlock *lk)
   release(&lock_locks);
 }
 
-static void
-findslot(struct spinlock *lk) {
+static void findslot(struct spinlock* lk) {
   acquire(&lock_locks);
   int i;
   for (i = 0; i < NLOCK; i++) {
-    if(locks[i] == 0) {
+    if (locks[i] == 0) {
       locks[i] = lk;
       release(&lock_locks);
       return;
@@ -43,9 +40,7 @@ findslot(struct spinlock *lk) {
 }
 #endif
 
-void
-initlock(struct spinlock *lk, char *name)
-{
+void initlock(struct spinlock* lk, char* name) {
   lk->name = name;
   lk->locked = 0;
   lk->cpu = 0;
@@ -53,31 +48,28 @@ initlock(struct spinlock *lk, char *name)
   lk->nts = 0;
   lk->n = 0;
   findslot(lk);
-#endif  
+#endif
 }
 
 // Acquire the lock.
 // Loops (spins) until the lock is acquired.
-void
-acquire(struct spinlock *lk)
-{
-  push_off(); // disable interrupts to avoid deadlock.
-  if(holding(lk))
-    panic("acquire");
+void acquire(struct spinlock* lk) {
+  push_off();  // disable interrupts to avoid deadlock.
+  if (holding(lk)) panic("acquire");
 
 #ifdef LAB_LOCK
-    __sync_fetch_and_add(&(lk->n), 1);
-#endif      
+  __sync_fetch_and_add(&(lk->n), 1);
+#endif
 
   // On RISC-V, sync_lock_test_and_set turns into an atomic swap:
   //   a5 = 1
   //   s1 = &lk->locked
   //   amoswap.w.aq a5, a5, (s1)
-  while(__sync_lock_test_and_set(&lk->locked, 1) != 0) {
+  while (__sync_lock_test_and_set(&lk->locked, 1) != 0) {
 #ifdef LAB_LOCK
     __sync_fetch_and_add(&(lk->nts), 1);
 #else
-   ;
+    ;
 #endif
   }
 
@@ -92,11 +84,8 @@ acquire(struct spinlock *lk)
 }
 
 // Release the lock.
-void
-release(struct spinlock *lk)
-{
-  if(!holding(lk))
-    panic("release");
+void release(struct spinlock* lk) {
+  if (!holding(lk)) panic("release");
 
   lk->cpu = 0;
 
@@ -121,73 +110,72 @@ release(struct spinlock *lk)
 }
 
 #ifdef LAB_LOCK
-static void
-read_acquire_inner(struct rwspinlock *rwlk)
-{
+static void read_acquire_inner(struct rwspinlock* rwlk) {
   // Replace this with your implementation.
-  acquire(&rwlk->l);
+
+  // 需要先检查当前有没有写者要写，如果没有才能加入一个新的读者
+  acquire(&rwlk->writing);
+  // l相当于是当前的书
+  acquire(&rwlk->mutex);
+  ++rwlk->reader_num;
+
+  release(&rwlk->mutex);
+
+  release(&rwlk->writing);
 }
 
-static void
-read_release_inner(struct rwspinlock *rwlk)
-{
+static void read_release_inner(struct rwspinlock* rwlk) {
   // Replace this with your implementation.
-  release(&rwlk->l);
+  acquire(&rwlk->mutex);
+  --rwlk->reader_num;
+  // 当前没有读者了
+  release(&rwlk->mutex);
 }
 
-static void
-write_acquire_inner(struct rwspinlock *rwlk)
-{
+static void write_acquire_inner(struct rwspinlock* rwlk) {
   // Replace this with your implementation.
-  acquire(&rwlk->l);
+  // 不允许加入更多的读者了
+  acquire(&rwlk->writing);
+  // 所有正在读的读者读完了，才能开始修改,这里实现的是一个原地自旋锁
+  // 不能直接用while (rwlk->reader_num != 0);会被编译器优化出问题
+  while (__atomic_load_n(&rwlk->reader_num, __ATOMIC_ACQUIRE) != 0);
 }
 
-static void
-write_release_inner(struct rwspinlock *rwlk)
-{
+static void write_release_inner(struct rwspinlock* rwlk) {
   // Replace this with your implementation.
-  release(&rwlk->l);
+  // 允许其他读者/写者进行查阅/编辑
+  release(&rwlk->writing);
 }
 
-void
-read_acquire(struct rwspinlock *rwlk)
-{
-  push_off(); // disable interrupts to avoid deadlock.
+void read_acquire(struct rwspinlock* rwlk) {
+  push_off();  // disable interrupts to avoid deadlock.
   read_acquire_inner(rwlk);
 }
 
-void
-read_release(struct rwspinlock *rwlk)
-{
+void read_release(struct rwspinlock* rwlk) {
   read_release_inner(rwlk);
   pop_off();
 }
 
-void
-write_acquire(struct rwspinlock *rwlk)
-{
-  push_off(); // disable interrupts to avoid deadlock.
+void write_acquire(struct rwspinlock* rwlk) {
+  push_off();  // disable interrupts to avoid deadlock.
   write_acquire_inner(rwlk);
 }
 
-void
-write_release(struct rwspinlock *rwlk)
-{
+void write_release(struct rwspinlock* rwlk) {
   write_release_inner(rwlk);
   pop_off();
 }
 
-void
-initrwlock(struct rwspinlock *rwlk)
-{
+void initrwlock(struct rwspinlock* rwlk) {
   // Replace this with your implementation.
-  initlock(&rwlk->l, "rwlk");
+  initlock(&rwlk->writing, "writing");
+  initlock(&rwlk->mutex, "mutex");
+  rwlk->reader_num = 0;
 }
 
 // Test rwspinlock implementation.
-static void
-rwspinlock_test_step(uint step, const char *msg)
-{
+static void rwspinlock_test_step(uint step, const char* msg) {
   static uint barrier;
   const uint ncpu = 4;
 
@@ -201,9 +189,7 @@ rwspinlock_test_step(uint step, const char *msg)
   }
 }
 
-static uint
-delay()
-{
+static uint delay() {
   static uint v;
   for (int i = 0; i < 10000; i++) {
     __atomic_fetch_add(&v, 1, __ATOMIC_RELAXED);
@@ -211,9 +197,7 @@ delay()
   return __atomic_load_n(&v, __ATOMIC_RELAXED);
 }
 
-uint64
-sys_rwlktest()
-{
+uint64 sys_rwlktest() {
   int r = 0;
   int step = 0;
 
@@ -229,13 +213,11 @@ sys_rwlktest()
 
   rwspinlock_test_step(++step, "concurrent read_acquire");
 
-  for (int i = 0; i < 1000000; i++)
-    read_acquire(&l);
+  for (int i = 0; i < 1000000; i++) read_acquire(&l);
 
   rwspinlock_test_step(++step, "concurrent read_release");
 
-  for (int i = 0; i < 1000000; i++)
-    read_release(&l);
+  for (int i = 0; i < 1000000; i++) read_release(&l);
 
   rwspinlock_test_step(++step, "prepare read_acquire for writer priority test");
 
@@ -298,7 +280,8 @@ sys_rwlktest()
       write_release(&l);
     }
     if (maxwv > 1) {
-      printf("rwspinlock_test: cpu %d saw concurrent reads/writes: %d\n", id, maxwv);
+      printf("rwspinlock_test: cpu %d saw concurrent reads/writes: %d\n", id,
+             maxwv);
       r = -1;
     }
   } else {
@@ -316,7 +299,8 @@ sys_rwlktest()
       read_release(&l);
     }
     if (maxrv < 2) {
-      printf("rwspinlock_test: cpu %d never saw concurrent reads: %d\n", id, maxrv);
+      printf("rwspinlock_test: cpu %d never saw concurrent reads: %d\n", id,
+             maxrv);
       r = -1;
     }
   }
@@ -354,7 +338,8 @@ sys_rwlktest()
   read_release(&l);
 
   for (int i = 0; i < 10; i++) {
-    rwspinlock_test_step(++step, "prepare read_acquire for multiple writer priority test");
+    rwspinlock_test_step(
+        ++step, "prepare read_acquire for multiple writer priority test");
 
     static uint writer_count;
     if (id == 3) {
@@ -376,7 +361,8 @@ sys_rwlktest()
       delay();
       read_acquire(&l);
       if (writer_count == 0) {
-        printf("rwspinlock_test: reader sneaked ahead of both waiting writers\n");
+        printf(
+            "rwspinlock_test: reader sneaked ahead of both waiting writers\n");
         r = -1;
       }
       delay();
@@ -394,11 +380,13 @@ sys_rwlktest()
       delay();
       delay();
 
-      // By this point, either one writer executed and CPU 2 is holding read lock,
-      // or both writers executed.  Should never sneak ahead of second writer.
+      // By this point, either one writer executed and CPU 2 is holding read
+      // lock, or both writers executed.  Should never sneak ahead of second
+      // writer.
       read_acquire(&l);
       if (writer_count != 2) {
-        printf("rwspinlock_test: reader sneaked ahead of second waiting writer\n");
+        printf(
+            "rwspinlock_test: reader sneaked ahead of second waiting writer\n");
         r = -1;
       }
       read_release(&l);
@@ -416,9 +404,7 @@ sys_rwlktest()
 
 // Check whether this cpu is holding the lock.
 // Interrupts must be off.
-int
-holding(struct spinlock *lk)
-{
+int holding(struct spinlock* lk) {
   int r;
   r = (lk->locked && lk->cpu == mycpu());
   return r;
@@ -428,86 +414,72 @@ holding(struct spinlock *lk)
 // it takes two pop_off()s to undo two push_off()s.  Also, if interrupts
 // are initially off, then push_off, pop_off leaves them off.
 
-void
-push_off(void)
-{
+void push_off(void) {
   int old = intr_get();
 
   // disable interrupts to prevent an involuntary context
   // switch while using mycpu().
   intr_off();
 
-  if(mycpu()->noff == 0)
-    mycpu()->intena = old;
+  if (mycpu()->noff == 0) mycpu()->intena = old;
   mycpu()->noff += 1;
 }
 
-void
-pop_off(void)
-{
-  struct cpu *c = mycpu();
-  if(intr_get())
-    panic("pop_off - interruptible");
-  if(c->noff < 1)
-    panic("pop_off");
+void pop_off(void) {
+  struct cpu* c = mycpu();
+  if (intr_get()) panic("pop_off - interruptible");
+  if (c->noff < 1) panic("pop_off");
   c->noff -= 1;
-  if(c->noff == 0 && c->intena)
-    intr_on();
+  if (c->noff == 0 && c->intena) intr_on();
 }
 
 // Read a shared 32-bit value without holding a lock
-int
-atomic_read4(int *addr) {
+int atomic_read4(int* addr) {
   uint32 val;
   __atomic_load(addr, &val, __ATOMIC_SEQ_CST);
   return val;
 }
 
 #ifdef LAB_LOCK
-int
-snprint_lock(char *buf, int sz, struct spinlock *lk)
-{
+int snprint_lock(char* buf, int sz, struct spinlock* lk) {
   int n = 0;
-  if(lk->n > 0) {
+  if (lk->n > 0) {
     n = snprintf(buf, sz, "lock: %s: #test-and-set %d #acquire() %d\n",
                  lk->name, lk->nts, lk->n);
   }
   return n;
 }
 
-int
-statslock(char *buf, int sz) {
+int statslock(char* buf, int sz) {
   int n;
   int tot = 0;
 
   acquire(&lock_locks);
   n = snprintf(buf, sz, "--- lock kmem stats\n");
-  for(int i = 0; i < NLOCK; i++) {
-    if(locks[i] == 0)
-      break;
-    if(strncmp(locks[i]->name, "kmem", strlen("kmem")) == 0) {
+  for (int i = 0; i < NLOCK; i++) {
+    if (locks[i] == 0) break;
+    if (strncmp(locks[i]->name, "kmem", strlen("kmem")) == 0) {
       tot += locks[i]->nts;
-      n += snprint_lock(buf +n, sz-n, locks[i]);
+      n += snprint_lock(buf + n, sz - n, locks[i]);
     }
   }
-  
-  n += snprintf(buf+n, sz-n, "--- top 5 contended locks:\n");
+
+  n += snprintf(buf + n, sz - n, "--- top 5 contended locks:\n");
   int last = 100000000;
   // stupid way to compute top 5 contended locks
-  for(int t = 0; t < 5; t++) {
+  for (int t = 0; t < 5; t++) {
     int top = 0;
-    for(int i = 0; i < NLOCK; i++) {
-      if(locks[i] == 0)
-        break;
-      if(locks[i]->nts > locks[top]->nts && locks[i]->nts < last) {
+    for (int i = 0; i < NLOCK; i++) {
+      if (locks[i] == 0) break;
+      if (locks[i]->nts > locks[top]->nts && locks[i]->nts < last) {
         top = i;
       }
     }
-    n += snprint_lock(buf+n, sz-n, locks[top]);
+    n += snprint_lock(buf + n, sz - n, locks[top]);
     last = locks[top]->nts;
   }
-  n += snprintf(buf+n, sz-n, "tot= %d\n", tot);
-  release(&lock_locks);  
+  n += snprintf(buf + n, sz - n, "tot= %d\n", tot);
+  release(&lock_locks);
   return n;
 }
 #endif
