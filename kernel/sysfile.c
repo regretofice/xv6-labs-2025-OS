@@ -290,7 +290,7 @@ uint64 sys_open(void) {
       }
       ilock(ip);
 
-      // 如果设置了NOFOLLOW,就不需要进行解析，而是直接打开
+      // 如果设置了NOFOLLOW,就不需要进行解析，而是直接打开,跳转到break
       if (ip->type == T_SYMLINK && (omode & O_NOFOLLOW) == 0) {
         // 尝试读取当前快捷方式的储存的地址
         if ((len = readi(ip, 0, (uint64)path, 0, MAXPATH)) < 0) {
@@ -305,7 +305,7 @@ uint64 sys_open(void) {
           iunlockput(ip);
         }
       } else {
-        // 遇到不是快捷方式的文件类型，直接结束循环
+        // 遇到不是快捷方式的文件类型，直接打开文件
         break;
       }
       --depth;
