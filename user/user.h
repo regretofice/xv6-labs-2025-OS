@@ -1,9 +1,13 @@
 #ifdef LAB_MMAP
 typedef unsigned long size_t;
 typedef long int off_t;
+
+void* mmap(void* addr, size_t len, int prot, int flags, int fd, off_t offset);
+int munmap(void* addr, size_t len);
+
 #endif
 
-#define SBRK_ERROR ((char *)-1)
+#define SBRK_ERROR ((char*)-1)
 
 struct stat;
 
@@ -26,14 +30,14 @@ int mkdir(const char*);
 int chdir(const char*);
 int dup(int);
 int getpid(void);
-char* sys_sbrk(int,int);
+char* sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 #ifdef LAB_NET
 int bind(uint16);
 int unbind(uint16);
-int send(uint16, uint32, uint16, char *, uint32);
-int recv(uint16, uint32*, uint16*, char *, uint32);
+int send(uint16, uint32, uint16, char*, uint32);
+int recv(uint16, uint32*, uint16*, char*, uint32);
 #endif
 #ifdef LAB_PGTBL
 int ugetpid(void);
@@ -48,15 +52,15 @@ int cpupin(int);
 // ulib.c
 int stat(const char*, struct stat*);
 char* strcpy(char*, const char*);
-void *memmove(void*, const void*, int);
+void* memmove(void*, const void*, int);
 char* strchr(const char*, char c);
 int strcmp(const char*, const char*);
 char* gets(char*, int max);
 uint strlen(const char*);
 void* memset(void*, int, uint);
 int atoi(const char*);
-int memcmp(const void *, const void *, uint);
-void *memcpy(void *, const void *, uint);
+int memcmp(const void*, const void*, uint);
+void* memcpy(void*, const void*, uint);
 char* sbrk(int);
 char* sbrklazy(int);
 #ifdef LAB_LOCK
@@ -64,8 +68,8 @@ int statistics(void*, int);
 #endif
 
 // printf.c
-void fprintf(int, const char*, ...) __attribute__ ((format (printf, 2, 3)));
-void printf(const char*, ...) __attribute__ ((format (printf, 1, 2)));
+void fprintf(int, const char*, ...) __attribute__((format(printf, 2, 3)));
+void printf(const char*, ...) __attribute__((format(printf, 1, 2)));
 
 // umalloc.c
 void* malloc(uint);

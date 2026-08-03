@@ -20,10 +20,10 @@ struct context {
 
 // Per-CPU state.
 struct cpu {
-  struct proc *proc;          // The process running on this cpu, or null.
-  struct context context;     // swtch() here to enter scheduler().
-  int noff;                   // Depth of push_off() nesting.
-  int intena;                 // Were interrupts enabled before push_off()?
+  struct proc* proc;       // The process running on this cpu, or null.
+  struct context context;  // swtch() here to enter scheduler().
+  int noff;                // Depth of push_off() nesting.
+  int intena;              // Were interrupts enabled before push_off()?
 };
 
 extern struct cpu cpus[NCPU];
@@ -41,11 +41,11 @@ extern struct cpu cpus[NCPU];
 // return-to-user path via usertrapret() doesn't return through
 // the entire kernel call stack.
 struct trapframe {
-  /*   0 */ uint64 kernel_satp;   // kernel page table
-  /*   8 */ uint64 kernel_sp;     // top of process's kernel stack
-  /*  16 */ uint64 kernel_trap;   // usertrap()
-  /*  24 */ uint64 epc;           // saved user program counter
-  /*  32 */ uint64 kernel_hartid; // saved kernel tp
+  /*   0 */ uint64 kernel_satp;    // kernel page table
+  /*   8 */ uint64 kernel_sp;      // top of process's kernel stack
+  /*  16 */ uint64 kernel_trap;    // usertrap()
+  /*  24 */ uint64 epc;            // saved user program counter
+  /*  32 */ uint64 kernel_hartid;  // saved kernel tp
   /*  40 */ uint64 ra;
   /*  48 */ uint64 sp;
   /*  56 */ uint64 gp;
@@ -81,27 +81,40 @@ struct trapframe {
 
 enum procstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
+#define MAX_VMA 16
+struct VMA {
+  int used;           // 标记当前VMA槽位是否被使用
+  uint64 addr;        // 记录该段映射在进程虚拟地址空间中的起始虚拟地址
+  unsigned long len;  // 记录该段映射的总字节数
+  int prot;           // 用于设置PTE的权限
+  int flags;          // 决定对内存的修改是否写回文件
+  struct file* f;     // 以便在缺页中断时进行文件读取
+  uint64 offset;      // 用于计算缺页中断时读取的文件位置
+};
+
 // Per-process state
 struct proc {
   struct spinlock lock;
 
   // p->lock must be held when using these:
-  enum procstate state;        // Process state
-  void *chan;                  // If non-zero, sleeping on chan
-  int killed;                  // If non-zero, have been killed
-  int xstate;                  // Exit status to be returned to parent's wait
-  int pid;                     // Process ID
+  enum procstate state;  // Process state
+  void* chan;            // If non-zero, sleeping on chan
+  int killed;            // If non-zero, have been killed
+  int xstate;            // Exit status to be returned to parent's wait
+  int pid;               // Process ID
 
   // wait_lock must be held when using this:
-  struct proc *parent;         // Parent process
+  struct proc* parent;  // Parent process
 
   // these are private to the process, so p->lock need not be held.
-  uint64 kstack;               // Virtual address of kernel stack
-  uint64 sz;                   // Size of process memory (bytes)
-  pagetable_t pagetable;       // User page table
-  struct trapframe *trapframe; // data page for trampoline.S
-  struct context context;      // swtch() here to run process
-  struct file *ofile[NOFILE];  // Open files
-  struct inode *cwd;           // Current directory
-  char name[16];               // Process name (debugging)
+  uint64 kstack;                // Virtual address of kernel stack
+  uint64 sz;                    // Size of process memory (bytes)
+  pagetable_t pagetable;        // User page table
+  struct trapframe* trapframe;  // data page for trampoline.S
+  struct context context;       // swtch() here to run process
+  struct file* ofile[NOFILE];   // Open files
+  struct inode* cwd;            // Current directory
+  char name[16];                // Process name (debugging)
+  struct VMA vma[MAX_VMA];
+  uint64 vma_loc;  // 记录当前的vma的占用位置，从TRAPFRAME开始往下
 };
