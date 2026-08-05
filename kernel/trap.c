@@ -100,7 +100,7 @@ uint64 usertrap(void) {
       if (vma->prot & PROT_WRITE) perm |= PTE_W;
       if (vma->prot & PROT_EXEC) perm |= PTE_X;
 
-      // 权限验证(暂且未知是否真的需要此部分)
+      // 权限验证(必须要检查，否则会卡死)
       if ((r_scause() == 13 && !(perm & PTE_R)) ||
           (r_scause() == 15 && !(perm & PTE_W))) {
         kfree(pa);
